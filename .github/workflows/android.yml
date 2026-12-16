@@ -18,7 +18,10 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - run: sdkmanager --version
-      - run: gradle --no-daemon assembleDebug lint test
+      - name: Verify Maven Central connectivity
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 -o /dev/null https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom
+      - run: gradle --no-daemon --refresh-dependencies assembleDebug lint test
       - run: gradle --no-daemon :core-transfer:compileKotlin :core-security:compileKotlin
       - uses: actions/upload-artifact@v4
         with:
