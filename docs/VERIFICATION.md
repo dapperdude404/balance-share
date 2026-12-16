@@ -1,0 +1,2 @@
+# Verification — 17 December 2026
+Previous local JVM smoke checks passed: manifest validation, traversal, token replay and expiry; streaming, progress, truncation, corruption and cancellation. Android build, CI, JUnit suite, instrumentation, scans and transfer performance remain unverified until actual results are available. Reference APK inspected as ZIP only; SHA-256 matched blueprint. No app release performed.

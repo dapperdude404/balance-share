@@ -1,0 +1,6 @@
+# Threat model (draft)
+Untrusted LAN peers: pin ephemeral TLS public key against independently authenticated pairing data; reject mismatches, no trust-all manager. Tokens: 256-bit random, 120-second monotonic expiry, single-use; transport only inside authenticated TLS. Token alone is not peer authentication. Require both users to confirm before payload.
+
+Bound manifest count, metadata length, file size and aggregate bytes. Use generated staging IDs, never incoming paths; reject traversal and control characters. Reserve storage and enforce streamed byte limits, SHA-256 and timeouts. Reject duplicate IDs, unsupported versions and malformed frames. Delete incomplete staging on failure or cancellation. SAF providers may not support atomic commit; report partial failures and avoid overwrites. Limit concurrent sessions and attempts. Keep secrets and filenames out of diagnostic logs. No automatic APK execution. Disable cleartext, backups and unnecessary permissions. No network feature enabled in foundation.
+
+Release gates: TLS negative tests, replay, corruption, storage exhaustion, cancellation on both ends, two physical devices, permission denial, dependency/secret scan, lint, build and instrumentation. Measure throughput, RAM and battery before claims. Android 17 target requires local-network permission review. No signing keys in repo.
