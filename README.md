@@ -12,7 +12,7 @@ JDK 17, Android SDK 36 and Gradle 8.13. Run `gradle assembleDebug lint test`. No
 - app: Compose file picker preview
 - core-transfer: manifest limits, validation and bounded verified streaming
 - core-security: single-use expiring token primitive (not complete pairing)
-- core-network: pinned TLS client and loopback security tests; receiver integration pending
+- core-network: pinned TLS client, single-attempt receiver and consent-gated pairing; Android integration pending
 - core-storage: reserved boundary
 
 ## Roadmap
@@ -30,4 +30,7 @@ kotlin -classpath /tmp/balance-verify.jar StreamSmokeKt
 No reference APK content included. AI Balance Buddy is separate. Public repository approved; license not selected. No public app release authorized.
 
 ## CI evidence
-[Run #8](https://github.com/dapperdude404/balance-share/actions/runs/49907427906) passed Android build, lint and configured tests; debug artifact generated. New TLS-specific tests are awaiting CI verification. No physical-device transfer or public release verified.
+[Run #8](https://github.com/dapperdude404/balance-share/actions/runs/49907427906) passed Android build, lint and configured tests; debug artifact generated. [Run #10](https://github.com/dapperdude404/balance-share/actions/runs/49908772711) passed pinned TLS loopback tests. No physical-device transfer or public release verified.
+
+### Sprint 1 receiver
+The JVM receiver uses a caller-supplied fresh TLS identity, a 256-bit invitation token, a two-minute session lifetime and explicit receiver approval. It permits one connection attempt, then closes. Pairing proves token possession, not a named device. The invitation must be shared privately and authenticated out of band; Android identity generation, QR encoding, UI consent and same-channel file transfer remain pending. Receiver tests are awaiting CI. No files accepted by pairing prototype.
