@@ -29,6 +29,7 @@ Built with original code, modern Android tooling, and a clear threat model. Comp
 | **P0** | System file picker (photos, video, documents, archives, APKs) | Done |
 | **P0** | Same-LAN send & receive with explicit receiver approval | Done |
 | **P0** | Streaming + progress + SHA-256 integrity verification | Done |
+| **P0** | Destination folder via SAF (persistable permissions) or MediaStore.Downloads fallback | Done |
 | **P0** | Local, deletable transfer history | In progress |
 | **P1** | TLS with public-key pinning bound to pairing data | Planned |
 | **P1** | QR pairing + nearby discovery (NSD/mDNS) | Planned |
@@ -46,7 +47,7 @@ core-storage/     Storage Access Framework · staging · history
 ```
 
 **Tech stack**  
-Kotlin · Jetpack Compose (Material 3) · Coroutines & Flow · Preferences DataStore · Room (planned) · Storage Access Framework
+Kotlin · Jetpack Compose (Material 3) · Coroutines & Flow · Preferences DataStore · Room (planned) · Storage Access Framework · DocumentFile · MediaStore
 
 **Principles**
 - Offline-first, minimal permissions, transparent consent
@@ -94,6 +95,7 @@ kotlin -classpath /tmp/balance-verify.jar StreamSmokeKt
 - Strict manifest validation (path traversal, control characters, size limits)
 - SHA-256 computed during streaming; mismatches are rejected
 - History is local, minimal, and user-deletable
+- Persistable URI grants checked before write; revoked grants fall back to MediaStore.Downloads
 - No signing keys in the repository
 
 Full threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)
