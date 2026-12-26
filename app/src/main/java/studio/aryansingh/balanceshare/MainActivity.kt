@@ -3,13 +3,10 @@ package studio.aryansingh.balanceshare
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,12 +20,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
@@ -52,11 +45,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-private val Ink = Color(0xFF121612)
-private val Paper = Color(0xFFF4EFE4)
-private val Copper = Color(0xFFE08A45)
-private val SurfaceDark = Color(0xFF1C221C)
 
 @Composable
 fun BalanceShareTheme(content: @Composable () -> Unit) {
@@ -166,8 +154,6 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                 "send" -> SendScreen(
                     uiState = uiState,
                     onBack = { viewModel.onEvent(UiEvent.Navigate("home")) },
-                    onSelectFiles = { /* handled inside */ },
-                    onStart = { /* handled inside */ },
                     viewModel = viewModel,
                     scope = scope,
                     context = context
@@ -183,7 +169,6 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                             viewModel.onEvent(UiEvent.ShowMessage("Destination cleared"))
                         }
                     },
-                    onStart = { /* handled inside */ },
                     viewModel = viewModel,
                     scope = scope,
                     context = context
@@ -218,16 +203,8 @@ fun HomeScreen(status: String, progress: Float, onSend: () -> Unit, onReceive: (
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            ActionCircle(
-                label = "Send",
-                icon = Icons.Default.Send,
-                onClick = onSend
-            )
-            ActionCircle(
-                label = "Receive",
-                icon = Icons.Default.Download,
-                onClick = onReceive
-            )
+            ActionCircle(label = "Send", icon = Icons.Default.Send, onClick = onSend)
+            ActionCircle(label = "Receive", icon = Icons.Default.Download, onClick = onReceive)
         }
 
         Spacer(Modifier.height(40.dp))
@@ -279,10 +256,8 @@ fun ActionCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageV
 
 @Composable
 fun SendScreen(
-    uiState: TransferUiState,
+    uiState: UiState,
     onBack: () -> Unit,
-    onSelectFiles: () -> Unit,
-    onStart: () -> Unit,
     viewModel: BalanceShareViewModel,
     scope: kotlinx.coroutines.CoroutineScope,
     context: android.content.Context
@@ -316,15 +291,7 @@ fun SendScreen(
             value = uiState.ipPort,
             onValueChange = { viewModel.onEvent(UiEvent.SetIpPort(it)) },
             label = { Text("Receiver IP:port") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Copper,
-                unfocusedBorderColor = Paper.copy(alpha = 0.4f),
-                focusedLabelColor = Copper,
-                unfocusedLabelColor = Paper.copy(alpha = 0.7f),
-                focusedTextColor = Paper,
-                unfocusedTextColor = Paper
-            )
+            modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(Modifier.height(16.dp))
@@ -378,11 +345,7 @@ fun SendScreen(
 
         if (uiState.progress > 0f) {
             Spacer(Modifier.height(16.dp))
-            LinearProgressIndicator(
-                progress = { uiState.progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = Copper
-            )
+            LinearProgressIndicator(progress = { uiState.progress }, modifier = Modifier.fillMaxWidth(), color = Copper)
         }
         Text(uiState.status, modifier = Modifier.padding(top = 12.dp), color = Paper)
     }
@@ -390,11 +353,10 @@ fun SendScreen(
 
 @Composable
 fun ReceiveScreen(
-    uiState: TransferUiState,
+    uiState: UiState,
     onBack: () -> Unit,
     onChooseFolder: () -> Unit,
     onClearDestination: () -> Unit,
-    onStart: () -> Unit,
     viewModel: BalanceShareViewModel,
     scope: kotlinx.coroutines.CoroutineScope,
     context: android.content.Context
@@ -408,10 +370,7 @@ fun ReceiveScreen(
         }
         Spacer(Modifier.height(24.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = SurfaceDark)
-        ) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
             Column(Modifier.padding(16.dp)) {
                 Text(
                     text = uiState.destinationUri?.let { "Destination: custom folder" } ?: "Destination: Downloads",
@@ -460,85 +419,50 @@ fun ReceiveScreen(
                                 val hasValidGrant = treeUri != null && context.contentResolver.persistedUriPermissions.any {
                                     it.uri == treeUri && it.isWritePermission
                                 }
-                                val root = if (hasValidGrant) DocumentFile.fromTreeUri(context, treeUri) else null
 
-                                offers.forEachIndexed { idx, offer ->
-                                    if (root != null && root.canWrite()) {
-                                        val doc = root.createFile("application/octet-stream", offer.name)
-                                        if (doc != null) {
-                                            context.contentResolver.openOutputStream(doc.uri)?.use { fos ->
-                                                val buffer = ByteArray(8192)
-                                                var remaining = offer.bytes
-                                                while (remaining > 0) {
-                                                    val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                                    if (read <= 0) break
-                                                    fos.write(buffer, 0, read)
-                                                    remaining -= read
-                                                }
+                                offers.forEachIndexed { index, offer ->
+                                    if (hasValidGrant && treeUri != null) {
+                                        val root = DocumentFile.fromTreeUri(context, treeUri)
+                                        val file = root?.createFile("application/octet-stream", offer.name)
+                                        file?.uri?.let { fileUri ->
+                                            context.contentResolver.openOutputStream(fileUri)?.use { output ->
+                                                ins.copyTo(output)
                                             }
                                         }
                                     } else {
                                         val values = android.content.ContentValues().apply {
-                                            put(MediaStore.Downloads.DISPLAY_NAME, offer.name)
-                                            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-                                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                                            put(MediaStore.Downloads.IS_PENDING, 1)
+                                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, offer.name)
+                                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/")
                                         }
-                                        val uri = context.contentResolver.insert(
-                                            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                                            values
-                                        )
-                                        uri?.let { fileUri ->
-                                            context.contentResolver.openOutputStream(fileUri)?.use { fos ->
-                                                val buffer = ByteArray(8192)
-                                                var remaining = offer.bytes
-                                                while (remaining > 0) {
-                                                    val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                                    if (read <= 0) break
-                                                    fos.write(buffer, 0, read)
-                                                    remaining -= read
-                                                }
+                                        val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                        uri?.let {
+                                            context.contentResolver.openOutputStream(it)?.use { output ->
+                                                ins.copyTo(output)
                                             }
-                                            values.clear()
-                                            values.put(MediaStore.Downloads.IS_PENDING, 0)
-                                            context.contentResolver.update(fileUri, values, null, null)
                                         }
                                     }
                                     withContext(Dispatchers.Main) {
-                                        viewModel.onEvent(UiEvent.SetProgress((idx + 1f) / offers.size))
-                                        viewModel.onEvent(UiEvent.SetStatus("Saved ${offer.name}"))
+                                        viewModel.onEvent(UiEvent.SetProgress((index + 1f) / offers.size))
                                     }
                                 }
+                                withContext(Dispatchers.Main) { viewModel.onEvent(UiEvent.SetStatus("Receive complete")) }
                                 client.close()
                                 server.close()
-                                withContext(Dispatchers.Main) {
-                                    viewModel.onEvent(UiEvent.SetStatus("Receive complete"))
-                                    viewModel.onEvent(UiEvent.SetListening(false))
-                                    viewModel.onEvent(UiEvent.ShowMessage("${offers.size} files received"))
-                                }
                             }
                         } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                viewModel.onEvent(UiEvent.SetStatus("Receive error: ${e.message}"))
-                                viewModel.onEvent(UiEvent.SetListening(false))
-                            }
+                            viewModel.onEvent(UiEvent.SetStatus("Error: ${e.message}"))
+                            viewModel.onEvent(UiEvent.SetListening(false))
                         }
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Copper, contentColor = Ink)
-        ) {
-            Text(if (uiState.listening) "Listening..." else "Start receive")
-        }
+        ) { Text(if (uiState.listening) "Listening..." else "Start receive") }
 
         if (uiState.progress > 0f) {
             Spacer(Modifier.height(16.dp))
-            LinearProgressIndicator(
-                progress = { uiState.progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = Copper
-            )
+            LinearProgressIndicator(progress = { uiState.progress }, modifier = Modifier.fillMaxWidth(), color = Copper)
         }
         Text(uiState.status, modifier = Modifier.padding(top = 12.dp), color = Paper)
     }
