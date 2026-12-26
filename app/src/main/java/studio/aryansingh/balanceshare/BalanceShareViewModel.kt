@@ -16,7 +16,8 @@ data class UiState(
     val listening: Boolean = false,
     val pendingApproval: Boolean = false,
     val userMessage: String? = null,
-    val destinationUri: String? = null
+    val destinationUri: String? = null,
+    val discoveredPeers: List<String> = emptyList()
 )
 
 sealed class UiEvent {
@@ -32,6 +33,7 @@ sealed class UiEvent {
     data object AcceptTransfer : UiEvent()
     data object RejectTransfer : UiEvent()
     data class SetDestinationUri(val uri: String?) : UiEvent()
+    data class SetDiscoveredPeers(val peers: List<String>) : UiEvent()
 }
 
 fun reduce(state: UiState, event: UiEvent): UiState = when (event) {
@@ -55,6 +57,7 @@ fun reduce(state: UiState, event: UiEvent): UiState = when (event) {
         userMessage = "Transfer rejected"
     )
     is UiEvent.SetDestinationUri -> state.copy(destinationUri = event.uri)
+    is UiEvent.SetDiscoveredPeers -> state.copy(discoveredPeers = event.peers)
 }
 
 class BalanceShareViewModel : ViewModel() {
