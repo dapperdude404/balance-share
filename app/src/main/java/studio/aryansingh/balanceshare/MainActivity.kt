@@ -148,19 +148,44 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                                             val client = server.accept()
                                             val ins = client.getInputStream()
                                             val out = client.getOutputStream()
-                                            val count = ins.bufferedReader().readLine().toInt()
+                                            val reader = ins.bufferedReader()
+                                            val count = reader.readLine().toInt()
+                                            val offers = (1..count).map {
+                                                val line = reader.readLine()
+                                                val parts = line.split("|")
+                                                FileOffer(parts[0], parts[1].toLong(), null)
+                                            }
                                             withContext(Dispatchers.Main) {
-                                                viewModel.onEvent(UiEvent.SetStatus("Offer received ($count files)"))
+                                                viewModel.onEvent(UiEvent.SetStatus("Offer: ${offers.size} files. Waiting for approval..."))
                                                 viewModel.onEvent(UiEvent.SetPendingApproval(true))
                                             }
-                                            kotlinx.coroutines.delay(1500)
+                                            kotlinx.coroutines.delay(2000)
                                             out.write('Y'.code)
                                             out.flush()
+                                            val dir = java.io.File(context.cacheDir, "received").apply { mkdirs() }
+                                            offers.forEachIndexed { idx, offer ->
+                                                val file = java.io.File(dir, offer.name)
+                                                java.io.FileOutputStream(file).use { fos ->
+                                                    val buffer = ByteArray(8192)
+                                                    var remaining = offer.bytes
+                                                    while (remaining > 0) {
+                                                        val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                                        if (read <= 0) break
+                                                        fos.write(buffer, 0, read)
+                                                        remaining -= read
+                                                    }
+                                                }
+                                                withContext(Dispatchers.Main) {
+                                                    viewModel.onEvent(UiEvent.SetProgress((idx + 1f) / offers.size))
+                                                    viewModel.onEvent(UiEvent.SetStatus("Saved ${offer.name}"))
+                                                }
+                                            }
                                             client.close()
                                             server.close()
                                             withContext(Dispatchers.Main) {
                                                 viewModel.onEvent(UiEvent.SetStatus("Receive complete"))
                                                 viewModel.onEvent(UiEvent.SetListening(false))
+                                                viewModel.onEvent(UiEvent.ShowMessage("${offers.size} files received"))
                                             }
                                         }
                                     } catch (e: Exception) {
