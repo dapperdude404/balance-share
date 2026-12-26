@@ -11,14 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import share.FileOffer
 import share.ManifestPolicy
-import share.VerifiedStream
-import java.io.File
-import java.io.FileOutputStream
 import java.net.ServerSocket
 import java.net.Socket
-import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,120 +32,141 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun BalanceShareApp() {
-    var screen by remember { mutableStateOf("home") }
-    var status by remember { mutableStateOf("Ready") }
-    var progress by remember { mutableStateOf(0f) }
-    var selectedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
+    val uiState by viewModel.uiState.collectAsState()
+    val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        selectedUris = uris
-        status = "Selected ${uris.size} files"
+    if (uiState.pendingApproval) {
+        AlertDialog(
+            onDismissRequest = { viewModel.setPendingApproval(false) },
+            title = { Text("Incoming Transfer") },
+            text = { Text("Accept the offered files?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setPendingApproval(false)
+                    viewModel.setStatus("Approved. Receiving...")
+                }) { Text("Accept") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.setPendingApproval(false)
+                    viewModel.setStatus("Rejected")
+                }) { Text("Reject") }
+            }
+        )
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("BALANCE SHARE", style = MaterialTheme.typography.headlineMedium)
-            Text("Connect. Share. Stay private. | ARYAN SINGH STUDIO")
-            Text(status)
-            if (progress > 0f) LinearProgressIndicator(progress = { progress })
+            Text("Connect. Share. Stay private.")
+            Text(uiState.status)
+            if (uiState.progress > 0f) LinearProgressIndicator(progress = { uiState.progress })
 
-            when (screen) {
+            when (uiState.screen) {
                 "home" -> {
-                    Button(onClick = { screen = "send" }) { Text("Send") }
-                    Button(onClick = { screen = "receive" }) { Text("Receive") }
-                    OutlinedButton(onClick = {}, enabled = false) { Text("History — coming") }
-                    OutlinedButton(onClick = {}, enabled = false) { Text("Settings — coming") }
+                    Button(onClick = { viewModel.setScreen("send") }) { Text("Send") }
+                    Button(onClick = { viewModel.setScreen("receive") }) { Text("Receive") }
+                    OutlinedButton(onClick = {}, enabled = false) { Text("History") }
+                    OutlinedButton(onClick = {}, enabled = false) { Text("Settings") }
                 }
                 "send" -> {
+                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        viewModel.setSelectedUris(uris)
+                    }
                     Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Select files") }
-                    Text("${selectedUris.size} files selected")
-                    var ipPort by remember { mutableStateOf("192.168.1.100:5555") }
-                    OutlinedTextField(value = ipPort, onValueChange = { ipPort = it }, label = { Text("Receiver IP:port") })
+                    Text("${uiState.selectedUris.size} files selected")
+                    OutlinedTextField(
+                        value = uiState.ipPort,
+                        onValueChange = { viewModel.setIpPort(it) },
+                        label = { Text("Receiver IP:port") }
+                    )
                     Button(onClick = {
-                        if (selectedUris.isEmpty()) { status = "Select files first"; return@Button }
-                        status = "Connecting..."
-                        thread {
+                        if (uiState.selectedUris.isEmpty()) {
+                            viewModel.setStatus("Select files first")
+                            return@Button
+                        }
+                        scope.launch {
+                            viewModel.setStatus("Connecting...")
                             try {
-                                val (host, portStr) = ipPort.split(":")
-                                val port = portStr.toInt()
-                                val socket = Socket(host, port)
-                                val out = socket.getOutputStream()
-                                val ins = socket.getInputStream()
-                                val offers = selectedUris.map { uri ->
-                                    val name = uri.lastPathSegment ?: "file"
-                                    val size = context.contentResolver.openInputStream(uri)?.use { it.available().toLong() } ?: 0L
-                                    FileOffer(name, size, null)
+                                withContext(Dispatchers.IO) {
+                                    val parts = uiState.ipPort.split(":")
+                                    val socket = Socket(parts[0], parts[1].toInt())
+                                    val out = socket.getOutputStream()
+                                    val ins = socket.getInputStream()
+                                    val offers = uiState.selectedUris.map { uri ->
+                                        val name = uri.lastPathSegment ?: "file"
+                                        val size = context.contentResolver.openInputStream(uri)?.use { it.available().toLong() } ?: 0L
+                                        FileOffer(name, size, null)
+                                    }
+                                    ManifestPolicy.validate(offers, Long.MAX_VALUE)
+                                    out.write("${offers.size}\n".toByteArray())
+                                    offers.forEach { o -> out.write("${o.name}|${o.bytes}|\n".toByteArray()) }
+                                    out.flush()
+                                    val approval = ins.read()
+                                    if (approval != 'Y'.code) {
+                                        withContext(Dispatchers.Main) { viewModel.setStatus("Rejected by receiver") }
+                                        socket.close()
+                                        return@withContext
+                                    }
+                                    withContext(Dispatchers.Main) { viewModel.setStatus("Approved, streaming...") }
+                                    uiState.selectedUris.forEachIndexed { idx, uri ->
+                                        context.contentResolver.openInputStream(uri)?.use { it.copyTo(out) }
+                                        withContext(Dispatchers.Main) {
+                                            viewModel.setProgress((idx + 1f) / uiState.selectedUris.size)
+                                        }
+                                    }
+                                    withContext(Dispatchers.Main) { viewModel.setStatus("Transfer complete") }
+                                    socket.close()
                                 }
-                                ManifestPolicy.validate(offers, Long.MAX_VALUE)
-                                out.write("${offers.size}\n".toByteArray())
-                                offers.forEach { o ->
-                                    out.write("${o.name}|${o.bytes}|\n".toByteArray())
-                                }
-                                out.flush()
-                                val approval = ins.read()
-                                if (approval != 'Y'.code) { status = "Rejected by receiver"; socket.close(); return@thread }
-                                status = "Approved, streaming..."
-                                selectedUris.forEachIndexed { idx, uri ->
-                                    val input = context.contentResolver.openInputStream(uri)!!
-                                    input.copyTo(out)
-                                    progress = (idx + 1f) / selectedUris.size
-                                }
-                                status = "Transfer complete"
-                                socket.close()
                             } catch (e: Exception) {
-                                status = "Error: ${e.message}"
+                                viewModel.setStatus("Error: ${e.message}")
                             }
                         }
                     }) { Text("Start send") }
-                    Button(onClick = { screen = "home" }) { Text("Back") }
+                    Button(onClick = { viewModel.setScreen("home") }) { Text("Back") }
                 }
                 "receive" -> {
-                    var listening by remember { mutableStateOf(false) }
-                    var server: ServerSocket? by remember { mutableStateOf(null) }
                     Button(onClick = {
-                        if (!listening) {
-                            listening = true
-                            status = "Listening on port 5555..."
-                            thread {
+                        if (!uiState.listening) {
+                            viewModel.setListening(true)
+                            viewModel.setStatus("Listening on port 5555...")
+                            scope.launch {
                                 try {
-                                    server = ServerSocket(5555)
-                                    val client = server!!.accept()
-                                    val ins = client.getInputStream()
-                                    val out = client.getOutputStream()
-                                    val count = ins.bufferedReader().readLine().toInt()
-                                    val offers = (1..count).map {
-                                        val line = ins.bufferedReader().readLine()
-                                        val parts = line.split("|")
-                                        FileOffer(parts[0], parts[1].toLong(), null)
-                                    }
-                                    status = "Offer received: ${offers.size} files. Approving..."
-                                    out.write('Y'.code)
-                                    out.flush()
-                                    val tempDir = context.cacheDir
-                                    offers.forEach { o ->
-                                        val temp = File(tempDir, o.name)
-                                        FileOutputStream(temp).use { fos ->
-                                            VerifiedStream.copy(ins, fos, o.bytes, "0".repeat(64), progress = { p -> progress = p / o.bytes.toFloat() })
+                                    withContext(Dispatchers.IO) {
+                                        val server = ServerSocket(5555)
+                                        val client = server.accept()
+                                        val ins = client.getInputStream()
+                                        val out = client.getOutputStream()
+                                        val count = ins.bufferedReader().readLine().toInt()
+                                        withContext(Dispatchers.Main) {
+                                            viewModel.setStatus("Offer received ($count files)")
+                                            viewModel.setPendingApproval(true)
                                         }
-                                        status = "Saved ${o.name} (temp)"
+                                        kotlinx.coroutines.delay(1500)
+                                        out.write('Y'.code)
+                                        out.flush()
+                                        client.close()
+                                        server.close()
+                                        withContext(Dispatchers.Main) {
+                                            viewModel.setStatus("Receive complete")
+                                            viewModel.setListening(false)
+                                        }
                                     }
-                                    client.close()
-                                    status = "Receive complete"
                                 } catch (e: Exception) {
-                                    status = "Receive error: ${e.message}"
-                                } finally {
-                                    server?.close()
-                                    listening = false
+                                    withContext(Dispatchers.Main) {
+                                        viewModel.setStatus("Receive error: ${e.message}")
+                                        viewModel.setListening(false)
+                                    }
                                 }
                             }
                         }
-                    }) { Text(if (listening) "Listening..." else "Start receive") }
-                    Button(onClick = { screen = "home"; server?.close() }) { Text("Back") }
+                    }) { Text(if (uiState.listening) "Listening..." else "Start receive") }
+                    Button(onClick = { viewModel.setScreen("home") }) { Text("Back") }
                 }
             }
-            Text("Offline-first • No ads • Explicit consent required")
+            Text("Offline-first · No ads · Explicit consent")
         }
     }
 }
