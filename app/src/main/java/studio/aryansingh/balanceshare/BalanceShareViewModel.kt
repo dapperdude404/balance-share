@@ -32,27 +32,33 @@ sealed class UiEvent {
     data object RejectTransfer : UiEvent()
 }
 
+fun reduce(state: UiState, event: UiEvent): UiState = when (event) {
+    is UiEvent.Navigate -> state.copy(screen = event.screen)
+    is UiEvent.SetStatus -> state.copy(status = event.status)
+    is UiEvent.SetProgress -> state.copy(progress = event.progress)
+    is UiEvent.SetSelectedUris -> state.copy(selectedUris = event.uris)
+    is UiEvent.SetIpPort -> state.copy(ipPort = event.ipPort)
+    is UiEvent.SetListening -> state.copy(listening = event.listening)
+    is UiEvent.SetPendingApproval -> state.copy(pendingApproval = event.pending)
+    is UiEvent.ShowMessage -> state.copy(userMessage = event.message)
+    UiEvent.ClearMessage -> state.copy(userMessage = null)
+    UiEvent.AcceptTransfer -> state.copy(
+        pendingApproval = false,
+        status = "Approved. Receiving...",
+        userMessage = "Transfer accepted"
+    )
+    UiEvent.RejectTransfer -> state.copy(
+        pendingApproval = false,
+        status = "Rejected",
+        userMessage = "Transfer rejected"
+    )
+}
+
 class BalanceShareViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     fun onEvent(event: UiEvent) {
-        when (event) {
-            is UiEvent.Navigate -> _uiState.update { it.copy(screen = event.screen) }
-            is UiEvent.SetStatus -> _uiState.update { it.copy(status = event.status) }
-            is UiEvent.SetProgress -> _uiState.update { it.copy(progress = event.progress) }
-            is UiEvent.SetSelectedUris -> _uiState.update { it.copy(selectedUris = event.uris) }
-            is UiEvent.SetIpPort -> _uiState.update { it.copy(ipPort = event.ipPort) }
-            is UiEvent.SetListening -> _uiState.update { it.copy(listening = event.listening) }
-            is UiEvent.SetPendingApproval -> _uiState.update { it.copy(pendingApproval = event.pending) }
-            is UiEvent.ShowMessage -> _uiState.update { it.copy(userMessage = event.message) }
-            UiEvent.ClearMessage -> _uiState.update { it.copy(userMessage = null) }
-            UiEvent.AcceptTransfer -> _uiState.update {
-                it.copy(pendingApproval = false, status = "Approved. Receiving...", userMessage = "Transfer accepted")
-            }
-            UiEvent.RejectTransfer -> _uiState.update {
-                it.copy(pendingApproval = false, status = "Rejected", userMessage = "Transfer rejected")
-            }
-        }
+        _uiState.update { current -> reduce(current, event) }
     }
 }
