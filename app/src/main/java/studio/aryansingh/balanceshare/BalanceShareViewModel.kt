@@ -15,7 +15,8 @@ data class UiState(
     val ipPort: String = "192.168.1.100:5555",
     val listening: Boolean = false,
     val pendingApproval: Boolean = false,
-    val userMessage: String? = null
+    val userMessage: String? = null,
+    val destinationUri: String? = null
 )
 
 sealed class UiEvent {
@@ -30,6 +31,7 @@ sealed class UiEvent {
     data object ClearMessage : UiEvent()
     data object AcceptTransfer : UiEvent()
     data object RejectTransfer : UiEvent()
+    data class SetDestinationUri(val uri: String?) : UiEvent()
 }
 
 fun reduce(state: UiState, event: UiEvent): UiState = when (event) {
@@ -52,6 +54,7 @@ fun reduce(state: UiState, event: UiEvent): UiState = when (event) {
         status = "Rejected",
         userMessage = "Transfer rejected"
     )
+    is UiEvent.SetDestinationUri -> state.copy(destinationUri = event.uri)
 }
 
 class BalanceShareViewModel : ViewModel() {

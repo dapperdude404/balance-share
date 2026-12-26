@@ -1,7 +1,10 @@
 package studio.aryansingh.balanceshare
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,6 +24,7 @@ import share.FileOffer
 import share.ManifestPolicy
 import java.net.ServerSocket
 import java.net.Socket
+import studio.aryansingh.balanceshare.data.SettingsDataStore
 import studio.aryansingh.balanceshare.ui.HistoryScreen
 import studio.aryansingh.balanceshare.ui.SettingsScreen
 
@@ -39,11 +45,34 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val settings = remember { SettingsDataStore(context) }
+
+    LaunchedEffect(Unit) {
+        settings.destinationUri.collect { uri ->
+            viewModel.onEvent(UiEvent.SetDestinationUri(uri))
+        }
+    }
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.onEvent(UiEvent.ClearMessage)
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            try {
+                context.contentResolver.takePersistableUriPermission(it, flags)
+                scope.launch {
+                    settings.setDestinationUri(it.toString())
+                    viewModel.onEvent(UiEvent.SetDestinationUri(it.toString()))
+                    viewModel.onEvent(UiEvent.ShowMessage("Destination folder set"))
+                }
+            } catch (e: SecurityException) {
+                viewModel.onEvent(UiEvent.ShowMessage("Could not persist folder access"))
+            }
         }
     }
 
@@ -137,6 +166,23 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                     "history" -> HistoryScreen(onBack = { viewModel.onEvent(UiEvent.Navigate("home")) })
                     "settings" -> SettingsScreen(onBack = { viewModel.onEvent(UiEvent.Navigate("home")) })
                     "receive" -> {
+                        Text(
+                            text = uiState.destinationUri?.let { "Destination: set" } ?: "Destination: Downloads (default)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        OutlinedButton(onClick = { folderPicker.launch(null) }) {
+                            Text("Choose destination folder")
+                        }
+                        if (uiState.destinationUri != null) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    settings.setDestinationUri(null)
+                                    viewModel.onEvent(UiEvent.SetDestinationUri(null))
+                                    viewModel.onEvent(UiEvent.ShowMessage("Destination cleared"))
+                                }
+                            }) { Text("Clear destination") }
+                        }
+
                         Button(onClick = {
                             if (!uiState.listening) {
                                 viewModel.onEvent(UiEvent.SetListening(true))
@@ -162,17 +208,55 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                                             kotlinx.coroutines.delay(2000)
                                             out.write('Y'.code)
                                             out.flush()
-                                            val dir = java.io.File(context.cacheDir, "received").apply { mkdirs() }
+
+                                            val destUriString = uiState.destinationUri
+                                            val treeUri = destUriString?.let { Uri.parse(it) }
+                                            val hasValidGrant = treeUri != null && context.contentResolver.persistedUriPermissions.any {
+                                                it.uri == treeUri && it.isWritePermission
+                                            }
+                                            val root = if (hasValidGrant) DocumentFile.fromTreeUri(context, treeUri) else null
+
                                             offers.forEachIndexed { idx, offer ->
-                                                val file = java.io.File(dir, offer.name)
-                                                java.io.FileOutputStream(file).use { fos ->
-                                                    val buffer = ByteArray(8192)
-                                                    var remaining = offer.bytes
-                                                    while (remaining > 0) {
-                                                        val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                                        if (read <= 0) break
-                                                        fos.write(buffer, 0, read)
-                                                        remaining -= read
+                                                if (root != null && root.canWrite()) {
+                                                    val doc = root.createFile("application/octet-stream", offer.name)
+                                                    if (doc != null) {
+                                                        context.contentResolver.openOutputStream(doc.uri)?.use { fos ->
+                                                            val buffer = ByteArray(8192)
+                                                            var remaining = offer.bytes
+                                                            while (remaining > 0) {
+                                                                val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                                                if (read <= 0) break
+                                                                fos.write(buffer, 0, read)
+                                                                remaining -= read
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    // Fallback to MediaStore Downloads
+                                                    val values = android.content.ContentValues().apply {
+                                                        put(MediaStore.Downloads.DISPLAY_NAME, offer.name)
+                                                        put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                                                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                                                        put(MediaStore.Downloads.IS_PENDING, 1)
+                                                    }
+                                                    val uri = context.contentResolver.insert(
+                                                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                                                        values
+                                                    )
+                                                    uri?.let { fileUri ->
+                                                        context.contentResolver.openOutputStream(fileUri)?.use { fos ->
+                                                            val buffer = ByteArray(8192)
+                                                            var remaining = offer.bytes
+                                                            while (remaining > 0) {
+                                                                val read = ins.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                                                if (read <= 0) break
+                                                                fos.write(buffer, 0, read)
+                                                                remaining -= read
+                                                            }
+                                                        }
+                                                        values.clear()
+                                                        values.put(MediaStore.Downloads.IS_PENDING, 0)
+                                                        context.contentResolver.update(fileUri, values, null, null)
                                                     }
                                                 }
                                                 withContext(Dispatchers.Main) {

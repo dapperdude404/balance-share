@@ -16,6 +16,7 @@ class SettingsDataStore(private val context: Context) {
     companion object {
         private val DEFAULT_PORT = intPreferencesKey("default_port")
         private val THEME = stringPreferencesKey("theme")
+        private val DESTINATION_URI = stringPreferencesKey("destination_uri")
     }
 
     val defaultPort: Flow<Int> = context.dataStore.data.map { prefs ->
@@ -24,6 +25,10 @@ class SettingsDataStore(private val context: Context) {
 
     val theme: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[THEME] ?: "system"
+    }
+
+    val destinationUri: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[DESTINATION_URI]
     }
 
     suspend fun setDefaultPort(port: Int) {
@@ -35,6 +40,13 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setTheme(theme: String) {
         context.dataStore.edit { prefs ->
             prefs[THEME] = theme
+        }
+    }
+
+    suspend fun setDestinationUri(uri: String?) {
+        context.dataStore.edit { prefs ->
+            if (uri == null) prefs.remove(DESTINATION_URI)
+            else prefs[DESTINATION_URI] = uri
         }
     }
 }
