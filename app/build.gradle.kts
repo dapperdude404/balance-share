@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "studio.aryansingh.balanceshare"
  compileSdk = 36
- defaultConfig { applicationId = "studio.aryansingh.balanceshare"; minSdk = 29; targetSdk = 36; versionCode = 1; versionName = "0.1.1-dev" }
+ defaultConfig { applicationId = "studio.aryansingh.balanceshare"; minSdk = 29; targetSdk = 36; versionCode = 1; versionName = "0.2.0-dev" }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
@@ -11,5 +11,10 @@ dependencies {
  implementation(platform("androidx.compose:compose-bom:2025.10.00"))
  implementation("androidx.compose.material3:material3")
  implementation("androidx.activity:activity-compose:1.10.1")
- implementation(project(":core-transfer")); implementation(project(":core-security")); implementation(project(":core-network")); implementation(project(":core-storage"))
+ implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+ implementation("androidx.datastore:datastore-preferences:1.1.1")
+ implementation(project(":core-transfer"))
+ implementation(project(":core-security"))
+ implementation(project(":core-network"))
+ implementation(project(":core-storage"))
 }

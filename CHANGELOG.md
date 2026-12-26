@@ -9,5 +9,8 @@
 - Integrated file picker, manifest validation, and VerifiedStream for integrity.
 - Receiver listens on fixed port; sender connects via IP:port (QR pairing planned for P1).
 - Progress reporting and cancellation support via existing primitives.
+- Added ViewModel for UI state (unidirectional data flow).
+- Added Preferences DataStore for settings (default port, theme).
+- Improved Compose structure with coroutines instead of raw threads.
 - No TLS yet (cleartext disabled in manifest; TLS + pinning next); no full SAF commit yet (temp staging).
 - Still no ads, accounts, analytics, or automatic execution.
