@@ -41,20 +41,14 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
 
     if (uiState.pendingApproval) {
         AlertDialog(
-            onDismissRequest = { viewModel.setPendingApproval(false) },
+            onDismissRequest = { viewModel.onEvent(UiEvent.SetPendingApproval(false)) },
             title = { Text("Incoming Transfer") },
             text = { Text("Accept the offered files?") },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setPendingApproval(false)
-                    viewModel.setStatus("Approved. Receiving...")
-                }) { Text("Accept") }
+                TextButton(onClick = { viewModel.onEvent(UiEvent.AcceptTransfer) }) { Text("Accept") }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    viewModel.setPendingApproval(false)
-                    viewModel.setStatus("Rejected")
-                }) { Text("Reject") }
+                TextButton(onClick = { viewModel.onEvent(UiEvent.RejectTransfer) }) { Text("Reject") }
             }
         )
     }
@@ -68,29 +62,29 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
 
             when (uiState.screen) {
                 "home" -> {
-                    Button(onClick = { viewModel.setScreen("send") }) { Text("Send") }
-                    Button(onClick = { viewModel.setScreen("receive") }) { Text("Receive") }
-                    OutlinedButton(onClick = { viewModel.setScreen("history") }) { Text("History") }
-                    OutlinedButton(onClick = { viewModel.setScreen("settings") }) { Text("Settings") }
+                    Button(onClick = { viewModel.onEvent(UiEvent.Navigate("send")) }) { Text("Send") }
+                    Button(onClick = { viewModel.onEvent(UiEvent.Navigate("receive")) }) { Text("Receive") }
+                    OutlinedButton(onClick = { viewModel.onEvent(UiEvent.Navigate("history")) }) { Text("History") }
+                    OutlinedButton(onClick = { viewModel.onEvent(UiEvent.Navigate("settings")) }) { Text("Settings") }
                 }
                 "send" -> {
                     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-                        viewModel.setSelectedUris(uris)
+                        viewModel.onEvent(UiEvent.SetSelectedUris(uris))
                     }
                     Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Select files") }
                     Text("${uiState.selectedUris.size} files selected")
                     OutlinedTextField(
                         value = uiState.ipPort,
-                        onValueChange = { viewModel.setIpPort(it) },
+                        onValueChange = { viewModel.onEvent(UiEvent.SetIpPort(it)) },
                         label = { Text("Receiver IP:port") }
                     )
                     Button(onClick = {
                         if (uiState.selectedUris.isEmpty()) {
-                            viewModel.setStatus("Select files first")
+                            viewModel.onEvent(UiEvent.SetStatus("Select files first"))
                             return@Button
                         }
                         scope.launch {
-                            viewModel.setStatus("Connecting...")
+                            viewModel.onEvent(UiEvent.SetStatus("Connecting..."))
                             try {
                                 withContext(Dispatchers.IO) {
                                     val parts = uiState.ipPort.split(":")
@@ -108,34 +102,34 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                                     out.flush()
                                     val approval = ins.read()
                                     if (approval != 'Y'.code) {
-                                        withContext(Dispatchers.Main) { viewModel.setStatus("Rejected by receiver") }
+                                        withContext(Dispatchers.Main) { viewModel.onEvent(UiEvent.SetStatus("Rejected by receiver")) }
                                         socket.close()
                                         return@withContext
                                     }
-                                    withContext(Dispatchers.Main) { viewModel.setStatus("Approved, streaming...") }
+                                    withContext(Dispatchers.Main) { viewModel.onEvent(UiEvent.SetStatus("Approved, streaming...")) }
                                     uiState.selectedUris.forEachIndexed { idx, uri ->
                                         context.contentResolver.openInputStream(uri)?.use { it.copyTo(out) }
                                         withContext(Dispatchers.Main) {
-                                            viewModel.setProgress((idx + 1f) / uiState.selectedUris.size)
+                                            viewModel.onEvent(UiEvent.SetProgress((idx + 1f) / uiState.selectedUris.size))
                                         }
                                     }
-                                    withContext(Dispatchers.Main) { viewModel.setStatus("Transfer complete") }
+                                    withContext(Dispatchers.Main) { viewModel.onEvent(UiEvent.SetStatus("Transfer complete")) }
                                     socket.close()
                                 }
                             } catch (e: Exception) {
-                                viewModel.setStatus("Error: ${e.message}")
+                                viewModel.onEvent(UiEvent.SetStatus("Error: ${e.message}"))
                             }
                         }
                     }) { Text("Start send") }
-                    Button(onClick = { viewModel.setScreen("home") }) { Text("Back") }
+                    Button(onClick = { viewModel.onEvent(UiEvent.Navigate("home")) }) { Text("Back") }
                 }
-                "history" -> HistoryScreen(onBack = { viewModel.setScreen("home") })
-                "settings" -> SettingsScreen(onBack = { viewModel.setScreen("home") })
+                "history" -> HistoryScreen(onBack = { viewModel.onEvent(UiEvent.Navigate("home")) })
+                "settings" -> SettingsScreen(onBack = { viewModel.onEvent(UiEvent.Navigate("home")) })
                 "receive" -> {
                     Button(onClick = {
                         if (!uiState.listening) {
-                            viewModel.setListening(true)
-                            viewModel.setStatus("Listening on port 5555...")
+                            viewModel.onEvent(UiEvent.SetListening(true))
+                            viewModel.onEvent(UiEvent.SetStatus("Listening on port 5555..."))
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -145,8 +139,8 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                                         val out = client.getOutputStream()
                                         val count = ins.bufferedReader().readLine().toInt()
                                         withContext(Dispatchers.Main) {
-                                            viewModel.setStatus("Offer received ($count files)")
-                                            viewModel.setPendingApproval(true)
+                                            viewModel.onEvent(UiEvent.SetStatus("Offer received ($count files)"))
+                                            viewModel.onEvent(UiEvent.SetPendingApproval(true))
                                         }
                                         kotlinx.coroutines.delay(1500)
                                         out.write('Y'.code)
@@ -154,20 +148,20 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                                         client.close()
                                         server.close()
                                         withContext(Dispatchers.Main) {
-                                            viewModel.setStatus("Receive complete")
-                                            viewModel.setListening(false)
+                                            viewModel.onEvent(UiEvent.SetStatus("Receive complete"))
+                                            viewModel.onEvent(UiEvent.SetListening(false))
                                         }
                                     }
                                 } catch (e: Exception) {
                                     withContext(Dispatchers.Main) {
-                                        viewModel.setStatus("Receive error: ${e.message}")
-                                        viewModel.setListening(false)
+                                        viewModel.onEvent(UiEvent.SetStatus("Receive error: ${e.message}"))
+                                        viewModel.onEvent(UiEvent.SetListening(false))
                                     }
                                 }
                             }
                         }
                     }) { Text(if (uiState.listening) "Listening..." else "Start receive") }
-                    Button(onClick = { viewModel.setScreen("home") }) { Text("Back") }
+                    Button(onClick = { viewModel.onEvent(UiEvent.Navigate("home")) }) { Text("Back") }
                 }
             }
             Text("Offline-first · No ads · Explicit consent")
