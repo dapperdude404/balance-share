@@ -19,6 +19,8 @@ import share.FileOffer
 import share.ManifestPolicy
 import java.net.ServerSocket
 import java.net.Socket
+import studio.aryansingh.balanceshare.ui.HistoryScreen
+import studio.aryansingh.balanceshare.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,8 +70,8 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                 "home" -> {
                     Button(onClick = { viewModel.setScreen("send") }) { Text("Send") }
                     Button(onClick = { viewModel.setScreen("receive") }) { Text("Receive") }
-                    OutlinedButton(onClick = {}, enabled = false) { Text("History") }
-                    OutlinedButton(onClick = {}, enabled = false) { Text("Settings") }
+                    OutlinedButton(onClick = { viewModel.setScreen("history") }) { Text("History") }
+                    OutlinedButton(onClick = { viewModel.setScreen("settings") }) { Text("Settings") }
                 }
                 "send" -> {
                     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -127,6 +129,8 @@ fun BalanceShareApp(viewModel: BalanceShareViewModel = viewModel()) {
                     }) { Text("Start send") }
                     Button(onClick = { viewModel.setScreen("home") }) { Text("Back") }
                 }
+                "history" -> HistoryScreen(onBack = { viewModel.setScreen("home") })
+                "settings" -> SettingsScreen(onBack = { viewModel.setScreen("home") })
                 "receive" -> {
                     Button(onClick = {
                         if (!uiState.listening) {
