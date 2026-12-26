@@ -14,7 +14,8 @@ data class UiState(
     val selectedUris: List<Uri> = emptyList(),
     val ipPort: String = "192.168.1.100:5555",
     val listening: Boolean = false,
-    val pendingApproval: Boolean = false
+    val pendingApproval: Boolean = false,
+    val userMessage: String? = null
 )
 
 sealed class UiEvent {
@@ -25,6 +26,8 @@ sealed class UiEvent {
     data class SetIpPort(val ipPort: String) : UiEvent()
     data class SetListening(val listening: Boolean) : UiEvent()
     data class SetPendingApproval(val pending: Boolean) : UiEvent()
+    data class ShowMessage(val message: String) : UiEvent()
+    data object ClearMessage : UiEvent()
     data object AcceptTransfer : UiEvent()
     data object RejectTransfer : UiEvent()
 }
@@ -42,11 +45,13 @@ class BalanceShareViewModel : ViewModel() {
             is UiEvent.SetIpPort -> _uiState.update { it.copy(ipPort = event.ipPort) }
             is UiEvent.SetListening -> _uiState.update { it.copy(listening = event.listening) }
             is UiEvent.SetPendingApproval -> _uiState.update { it.copy(pendingApproval = event.pending) }
+            is UiEvent.ShowMessage -> _uiState.update { it.copy(userMessage = event.message) }
+            UiEvent.ClearMessage -> _uiState.update { it.copy(userMessage = null) }
             UiEvent.AcceptTransfer -> _uiState.update {
-                it.copy(pendingApproval = false, status = "Approved. Receiving...")
+                it.copy(pendingApproval = false, status = "Approved. Receiving...", userMessage = "Transfer accepted")
             }
             UiEvent.RejectTransfer -> _uiState.update {
-                it.copy(pendingApproval = false, status = "Rejected")
+                it.copy(pendingApproval = false, status = "Rejected", userMessage = "Transfer rejected")
             }
         }
     }
