@@ -1,13 +1,16 @@
 # Changelog
 
-## 0.2.0-dev
-- Added destination folder selection via Storage Access Framework (OpenDocumentTree)
-- Persistable URI permissions with DataStore storage
-- Receive path writes to chosen SAF folder via DocumentFile, or falls back to MediaStore.Downloads
-- Grant validation on receive; clear destination option
-- Updated dependencies (androidx.documentfile)
+## 0.3.0-dev (expert advanced)
 
-## 0.1.1
-- Sprint 1 preparation: modular structure, Compose UI, basic send/receive over TCP
-- ViewModel + StateFlow, Preferences DataStore
-- Manifest validation and VerifiedStream primitives
+- Pure MVI reducer with sealed `TransferPhase` and `TransferIntent`
+- Structured concurrency transfer engine (`TransferEngine`)
+- Same-Wi-Fi / hotspot peer discovery via NSD (mDNS)
+- Advanced ViewModel with unidirectional data flow
+- SAF destination folder + MediaStore fallback retained
+- Version bump to 0.3.0-dev
+
+## 0.2.0-dev
+
+- Professional SHAREit-style UI
+- SAF destination folder with persistable permissions
+- DocumentFile write path + MediaStore.Downloads fallback
