@@ -2,9 +2,18 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "studio.aryansingh.balanceshare"
  compileSdk = 36
- defaultConfig { applicationId = "studio.aryansingh.balanceshare"; minSdk = 29; targetSdk = 36; versionCode = 2; versionName = "0.3.0-dev" }
+ defaultConfig {
+  applicationId = "studio.aryansingh.balanceshare"
+  minSdk = 29
+  targetSdk = 36
+  versionCode = 3
+  versionName = "0.3.0-dev"
+ }
  buildFeatures { compose = true }
- compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+ compileOptions {
+  sourceCompatibility = JavaVersion.VERSION_17
+  targetCompatibility = JavaVersion.VERSION_17
+ }
 }
 kotlin { jvmToolchain(17) }
 dependencies {
